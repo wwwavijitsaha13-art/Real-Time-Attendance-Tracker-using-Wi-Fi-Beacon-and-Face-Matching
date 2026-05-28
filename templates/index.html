@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Attendance System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .hidden { display: none; }
+        .challenge-arrow {
+            font-size: 5rem;
+            line-height: 1;
+            transition: color 0.3s;
+        }
+        .challenge-success { color: #10B981; /* green-500 */ }
+        .challenge-pending { color: #6B7280; /* gray-500 */ }
+        .blinking { animation: blink 1s linear infinite; }
+        @keyframes blink {
+            50% { opacity: 0.3; }
+        }
+        /* Styles for the new hierarchical view */
+        .hierarchy-item {
+            cursor: pointer;
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+        .hierarchy-item:hover {
+            background-color: #f3f4f6; /* gray-100 */
+        }
+        .hierarchy-content {
+            padding-left: 1.5rem;
+            border-left: 2px solid #e5e7eb; /* gray-200 */
+            margin-left: 0.75rem;
+        }
+        /* Styles for the Calendar Modal */
+        .calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .calendar-header { font-weight: bold; text-align: center; padding: 5px; color: #4A5568; }
+/* index.html (Replacement CSS for calendar rendering) */
+.calendar-day { 
+    display: flex; 
+    justify-content: center; 
+    align-items: center; 
+    text-align: center; 
+    padding: 10px 5px; 
+    border-radius: 50%; 
+    width: 38px; 
+    height: 38px; 
+    margin: auto; 
+    /* Ensure a white background by default for contrast */
+    background-color: white;
+}
+
+/* 🟢 FIX: Use !important to force background color priority over any border style */
+.day-present { background-color: #48BB78 !important; color: white !important; }
+.day-absent { background-color: #F56565 !important; color: white !important; }
+.day-holiday { background-color: #8B5E3C !important; color: white !important; }
+.day-future { color: #A0AEC0; background-color: transparent !important; }
+.day-empty { background-color: transparent !important; }
+.day-today { border: 2px solid #3b82f6; }
+
+
+        .date-box {
+            position: relative;
+            cursor: pointer;
+        }
+        .date-dropdown {
+            position: absolute;
+            top: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
+        .date-dropdown button {
+            padding: 8px 12px;
+            width: 100%;
+            text-align: left;
+            transition: background-color 0.2s;
+        }
+        .date-dropdown button:hover {
+            background-color: #f3f4f6;
+        }
+        .download-btn {
+            background-color: #4299E1;
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .download-btn:hover {
+            background-color: #3182CE;
+        }
+        #download-modal {
+            background-color: rgba(0,0,0,0.5);
+        }
+        /* NEW: Styles for the Wi-Fi Scanner wizard */
+        .corner-box {
+            border: 2px dashed #d1d5db;
+            border-radius: 0.5rem;
+            padding: 1rem;
+            text-align: center;
+            font-weight: 600;
+            color: #6b7280;
+            transition: all 0.2s;
+        }
+        .corner-box.recorded {
+            border-style: solid;
+            border-color: #10b981;
+            background-color: #d1fae5;
+            color: #065f46;
+        }
+        .scan-btn {
+             background-color: #3b82f6;
+             color: white;
+             padding: 0.5rem 1rem;
+             border-radius: 0.5rem;
+             cursor: pointer;
+        }
+        .network-item {
+            padding: 0.75rem;
+            border-bottom: 1px solid #e5e7eb;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .network-item:hover {
+             background-color: #f3f4f6;
+        }
+        .network-item:last-child {
+            border-bottom: none;
+        }
+
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div id="app" class="max-w-7xl mx-auto p-4 md:p-6 lg:p-8">
+
+        <!-- Header -->
+        <header class="flex justify-between items-center bg-white p-4 rounded-xl shadow-md mb-8">
+            <h1 class="text-2xl md:text-3xl font-bold text-gray-800">Smart Attendance</h1>
+            <div id="user-info" class="hidden">
+                <span id="user-role" class="font-semibold capitalize bg-blue-100 text-blue-800 text-sm px-3 py-1 rounded-full"></span>
+                <button onclick="logout()" class="ml-4 bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg transition duration-300">Logout</button>
+            </div>
+        </header>
+
+        <!-- Main Content Area -->
+        <main id="main-content">
+
+            <!-- View: Auth Choice -->
+            <div id="auth-choice-view">
+                <div class="bg-white p-8 rounded-xl shadow-lg text-center">
+                    <h2 class="text-2xl font-bold mb-6">Welcome! Please select your role.</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <button onclick="showView('student-login-view')" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-4 px-6 rounded-lg text-lg transition duration-300">I am a Student</button>
+                        <button onclick="showView('teacher-login-view')" class="bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-6 rounded-lg text-lg transition duration-300">I am a Teacher</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View: Student Login -->
+            <div id="student-login-view" class="hidden">
+                <div class="max-w-md mx-auto bg-white p-8 rounded-xl shadow-lg">
+                    <h2 class="text-2xl font-bold mb-6 text-center">Student Login</h2>
+                    <input id="student-login-username" type="text" placeholder="Username" class="w-full p-3 mb-4 border border-gray-300 rounded-lg">
+                    <input id="student-login-password" type="password" placeholder="Password" class="w-full p-3 mb-6 border border-gray-300 rounded-lg">
+                    <button onclick="studentLogin()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300">Login</button>
+                    <p class="mt-4 text-center">Don't have an account? <a href="#" onclick="showView('student-register-view')" class="text-blue-500 hover:underline">Register here</a>.</p>
+                </div>
+            </div>
+
+            <!-- View: Teacher Login -->
+            <div id="teacher-login-view" class="hidden">
+                 <div class="max-w-md mx-auto bg-white p-8 rounded-xl shadow-lg">
+                    <h2 class="text-2xl font-bold mb-6 text-center">Teacher Login</h2>
+                    <input id="teacher-login-username" type="text" placeholder="Username" class="w-full p-3 mb-4 border border-gray-300 rounded-lg">
+                    <input id="teacher-login-password" type="password" placeholder="Password" class="w-full p-3 mb-4 border border-gray-300 rounded-lg">
+                    <div class="bg-gray-200 rounded-lg p-4 text-center">
+                        <p class="font-semibold mb-2">Face Verification Required</p>
+                        <video id="teacher-login-video" width="640" height="480" autoplay class="rounded-lg mx-auto mb-2 w-full h-auto"></video>
+                        <button onclick="teacherLogin()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300">Login with Face ID</button>
+                    </div>
+                     <p class="mt-4 text-center">New Teacher? <a href="#" onclick="showView('teacher-register-view')" class="text-green-500 hover:underline">Register here</a>.</p>
+                </div>
+            </div>
+
+            <!-- View: Student Registration -->
+            <div id="student-register-view" class="hidden">
+                <div class="max-w-2xl mx-auto bg-white p-8 rounded-xl shadow-lg">
+                    <h2 class="text-2xl font-bold mb-6 text-center">Student Registration</h2>
+                    <!-- Form fields -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <input id="student-reg-username" type="text" placeholder="Username" class="w-full p-3 border rounded-lg">
+                        <input id="student-reg-password" type="password" placeholder="Password" class="w-full p-3 border rounded-lg">
+                        <input id="student-reg-fullname" type="text" placeholder="Full Name" class="w-full p-3 border rounded-lg">
+                        <input id="student-reg-section" type="text" placeholder="Section (e.g., B)" class="w-full p-3 border rounded-lg">
+                        <input id="student-reg-roll" type="text" placeholder="Roll Number" class="w-full p-3 border rounded-lg">
+                        <input id="student-reg-enrollment" type="text" placeholder="Enrollment No." class="w-full p-3 border rounded-lg">
+                        <input id="student-reg-registration" type="text" placeholder="Registration No." class="w-full p-3 border rounded-lg">
+                        <input id="student-reg-department" type="text" placeholder="Department (e.g., CSE)" class="w-full p-3 border rounded-lg">
+                        <input id="student-reg-year" type="text" placeholder="Year of Study" class="w-full p-3 border rounded-lg">
+                    </div>
+                    <!-- Profile Picture Upload -->
+                    <div class="bg-gray-100 p-4 rounded-lg mb-4">
+                        <h3 class="font-semibold mb-2 text-center">Profile Picture</h3>
+                        <div class="flex flex-col items-center">
+                            <label for="student-reg-profile-pic" class="cursor-pointer bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-lg transition duration-300">
+                                Select a Profile Photo
+                            </label>
+                            <input id="student-reg-profile-pic" type="file" accept="image/*" class="hidden" onchange="previewProfilePic()">
+                            <div id="profile-pic-preview-container" class="mt-4 w-40 h-40 rounded-full bg-gray-300 flex items-center justify-center overflow-hidden border-4 border-white shadow-lg">
+                                <img id="profile-pic-preview" src="#" alt="Profile Preview" class="hidden w-full h-full object-cover">
+                                <span id="profile-pic-placeholder" class="text-gray-500 text-center text-sm">No Photo</span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Webcam section -->
+                    <div class="bg-gray-100 p-4 rounded-lg">
+                        <h3 class="font-semibold mb-2 text-center">Face Enrollment (Capture 5 images)</h3>
+                        <video id="student-register-video" width="640" height="480" autoplay class="rounded-lg mx-auto mb-2 w-full h-auto"></video>
+                        <div class="text-center">
+                            <button onclick="captureEnrollmentImage('student')" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg">Capture Image <span id="student-capture-count">0</span>/5</button>
+                        </div>
+                        <div id="student-reg-gallery" class="flex flex-wrap gap-2 mt-4 justify-center"></div>
+                    </div>
+                    <button onclick="studentRegister()" id="student-register-btn" class="w-full mt-6 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300" disabled>Register</button>
+                    <p class="mt-4 text-center">Already registered? <a href="#" onclick="showView('student-login-view')" class="text-blue-500 hover:underline">Login here</a>.</p>
+                </div>
+            </div>
+
+            <!-- View: Teacher Registration -->
+            <div id="teacher-register-view" class="hidden">
+                 <div class="max-w-2xl mx-auto bg-white p-8 rounded-xl shadow-lg">
+                    <h2 class="text-2xl font-bold mb-6 text-center">Teacher Registration</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <input id="teacher-reg-username" type="text" placeholder="Username" class="w-full p-3 border rounded-lg">
+                        <input id="teacher-reg-password" type="password" placeholder="Password" class="w-full p-3 border rounded-lg">
+                        <input id="teacher-reg-fullname" type="text" placeholder="Full Name" class="w-full p-3 border rounded-lg">
+                        <input id="teacher-reg-dept" type="text" placeholder="Department" class="w-full p-3 border rounded-lg">
+                        <input id="teacher-reg-designation" type="text" placeholder="Designation" class="w-full p-3 border rounded-lg col-span-2">
+                    </div>
+                     <div class="bg-gray-100 p-4 rounded-lg">
+                        <h3 class="font-semibold mb-2 text-center">Face Enrollment (Capture 5 images)</h3>
+                        <video id="teacher-register-video" width="640" height="480" autoplay class="rounded-lg mx-auto mb-2 w-full h-auto"></video>
+                        <div class="text-center">
+                            <button onclick="captureEnrollmentImage('teacher')" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg">Capture Image <span id="teacher-capture-count">0</span>/5</button>
+                        </div>
+                        <div id="teacher-reg-gallery" class="flex flex-wrap gap-2 mt-4 justify-center"></div>
+                    </div>
+                    <button onclick="teacherRegister()" id="teacher-register-btn" class="w-full mt-6 bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300" disabled>Register</button>
+                    <p class="mt-4 text-center">Already registered? <a href="#" onclick="showView('teacher-login-view')" class="text-green-500 hover:underline">Login here</a>.</p>
+                </div>
+            </div>
+            
+            <!-- View: Student Dashboard -->
+            <div id="student-dashboard-view" class="hidden">
+                <div id="student-main-dash" class="text-center">
+                    <h2 class="text-3xl font-bold mb-4">Student Dashboard</h2>
+                    <div class="flex items-center justify-center mb-6">
+                      <div id="student-profile-icon" class="w-24 h-24 rounded-full bg-gray-300 flex items-center justify-center overflow-hidden border-4 border-white shadow-lg cursor-pointer" onclick="showStudentProfileModal()">
+                          <img id="student-profile-pic" src="/static/default.jpg" onerror="this.onerror=null;this.src='/static/default.jpg';" alt="Profile Picture" class="w-full h-full object-cover">
+                          <span id="student-profile-placeholder" class="text-gray-500 text-center text-sm hidden">No Photo</span>
+                      </div>
+                    </div>
+                    <p class="text-lg mb-6">Please enter the classroom to mark your attendance.</p>
+                    
+                    <!-- NEW: Classroom Selection Flow -->
+                    <button onclick="showClassroomSelection()" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-full text-lg transition duration-300 shadow-md">Go to Classroom</button>
+                    
+                    <div id="classroom-selection-view" class="hidden max-w-lg mx-auto mt-6 bg-white p-6 rounded-xl shadow-lg">
+                        <h3 class="font-semibold text-xl mb-4">Classroom Check-in</h3>
+                        <div class="flex flex-col sm:flex-row items-center gap-4">
+                             <select id="classroom-select" class="w-full sm:w-1/2 p-3 border border-gray-300 rounded-lg">
+                                <option value="">-- Select a Classroom --</option>
+                             </select>
+                             <button onclick="checkStudentWifiStrength()" class="w-full sm:w-1/2 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300">Check Wi-Fi Strength</button>
+                        </div>
+                        <div id="wifi-check-result" class="mt-4 font-semibold h-6"></div>
+                        <button id="start-attendance-btn" onclick="startAttendanceProcess()" class="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-8 rounded-full text-xl transition duration-300 shadow-lg disabled:bg-gray-400 disabled:cursor-not-allowed" disabled>Mark My Attendance</button>
+                    </div>
+                </div>
+
+                <div id="student-verification-dash" class="hidden max-w-lg mx-auto bg-white p-8 rounded-xl shadow-lg">
+                    <h3 id="verification-step-title" class="text-2xl font-bold text-center mb-4">Step 1: Identity Verification</h3>
+                    <video id="student-verify-video" width="640" height="480" autoplay class="rounded-lg mx-auto mb-4 w-full h-auto"></video>
+                    
+                    <!-- Liveness Challenge UI -->
+                    <div id="liveness-challenge" class="hidden text-center">
+                        <p class="text-lg font-semibold">Please follow the directions:</p>
+                        <div id="challenge-arrows" class="flex justify-center items-center gap-8 my-4">
+                            <div id="arrow-UP" class="challenge-arrow challenge-pending">↑</div>
+                            <div id="arrow-DOWN" class="challenge-arrow challenge-pending">↓</div>
+                            <div id="arrow-LEFT" class="challenge-arrow challenge-pending">←</div>
+                            <div id="arrow-RIGHT" class="challenge-arrow challenge-pending">→</div>
+                        </div>
+                        <p id="challenge-instruction" class="text-xl font-bold text-blue-600 h-8"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View: Teacher Dashboard -->
+            <div id="teacher-dashboard-view" class="hidden">
+                 <h2 class="text-3xl font-bold mb-6">Teacher Dashboard</h2>
+                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Location Policy Management -->
+                    <div>
+                        <!-- IP Address Rules -->
+                        <div class="bg-white p-6 rounded-xl shadow-lg mb-6">
+                            <h3 class="text-xl font-bold mb-4">My Allowed IP Ranges</h3>
+                            <div id="teacher-ip-list" class="space-y-2 mb-4"></div>
+                            <div class="flex gap-2">
+                                <input id="teacher-ip-label" type="text" placeholder="Label (e.g., Classroom 302)" class="flex-grow p-2 border rounded-lg">
+                                <input id="teacher-ip-cidr" type="text" placeholder="IP/CIDR (e.g., 192.168.1.0/24)" class="flex-grow p-2 border rounded-lg">
+                                <button onclick="addTeacherIp()" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600">+</button>
+                            </div>
+                        </div>
+
+                        <!-- MODIFIED: Wi-Fi Fingerprints section with 4-corner scan -->
+                        <div class="bg-white p-6 rounded-xl shadow-lg">
+                            <h3 class="text-xl font-bold mb-4">Classroom Wi-Fi Fingerprints</h3>
+                            <p class="text-sm text-gray-500 mb-3">
+                                Add authorized Wi-Fi networks for attendance. Use the 4-corner scan for accuracy.
+                            </p>
+                            <div id="teacher-wifi-list" class="space-y-2 mb-4">
+                                <!-- Existing Wi-Fi list will be populated here -->
+                            </div>
+                            <button onclick="showWifiScannerModal()" class="mt-3 w-full bg-indigo-500 text-white px-4 py-2 rounded-lg hover:bg-indigo-600">
+                                Start 4-Corner Classroom Scan
+                            </button>
+                        </div>
+                    </div>
+                    <!-- Student & Attendance View -->
+                    <div class="bg-white p-6 rounded-xl shadow-lg">
+                        <h3 class="text-xl font-bold mb-4">View Attendance Records</h3>
+                        <div id="teacher-attendance-records" class="h-96 overflow-y-auto pr-2 space-y-2">
+                            <!-- Hierarchical view will be injected here -->
+                        </div>
+                    </div>
+                 </div>
+            </div>
+
+            <!-- View: Admin Dashboard -->
+            <div id="admin-dashboard-view" class="hidden">
+                <h2 class="text-3xl font-bold mb-6">Admin Dashboard</h2>
+                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Global IP Policy Management -->
+                    <div class="bg-white p-6 rounded-xl shadow-lg">
+                        <h3 class="text-xl font-bold mb-4">Global & Section IP Policies</h3>
+                        <div id="admin-ip-list" class="space-y-2 mb-4"></div>
+                        <div class="flex flex-wrap gap-2">
+                            <input id="admin-ip-label" type="text" placeholder="Label (e.g., Campus Main)" class="flex-grow p-2 border rounded-lg">
+                            <input id="admin-ip-cidr" type="text" placeholder="IP/CIDR (e.g., 10.0.0.0/8)" class="flex-grow p-2 border rounded-lg">
+                            <input id="admin-ip-section" type="text" placeholder="Section (Optional)" class="p-2 border rounded-lg">
+                            <button onclick="addAdminIp()" class="bg-purple-500 text-white px-4 py-2 rounded-lg hover:bg-purple-600">+</button>
+                        </div>
+                    </div>
+                    <!-- All Attendance View -->
+                    <div class="bg-white p-6 rounded-xl shadow-lg">
+                        <h3 class="text-xl font-bold mb-4">All Attendance Records</h3>
+                        <div id="admin-attendance-records" class="h-96 overflow-y-auto"></div>
+                    </div>
+                 </div>
+            </div>
+
+        </main>
+
+        <!-- Global Message/Error Popup -->
+        <div id="message-popup" class="hidden fixed bottom-5 right-5 bg-red-500 text-white py-3 px-5 rounded-lg shadow-xl animate-pulse">
+            <span id="message-text"></span>
+        </div>
+
+    </div>
+
+    <!-- Teacher: Student Details Modal -->
+    <div id="student-details-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+        <div class="relative top-10 mx-auto p-5 border w-full max-w-3xl shadow-lg rounded-xl bg-white">
+            <div class="mt-3">
+                <div class="flex justify-between items-center border-b pb-3 mb-4">
+                     <h3 class="text-2xl leading-6 font-bold text-gray-900" id="modal-student-name"></h3>
+                     <button onclick="closeStudentDetails()" class="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm p-1.5 ml-auto inline-flex items-center">&times;</button>
+                </div>
+                <div class="flex flex-col md:flex-row gap-6 text-left">
+                    <div id="modal-student-info" class="w-full md:w-1/3 space-y-2 text-sm">
+                        <!-- Student details will be injected here -->
+                    </div>
+                    <div class="w-full md:w-2/3">
+                        <div id="calendar-container">
+                            <!-- Calendar will be injected here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student: My Profile Modal -->
+    <div id="student-profile-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+        <div class="relative top-10 mx-auto p-5 border w-full max-w-3xl shadow-lg rounded-xl bg-white">
+            <div class="mt-3">
+                <div class="flex justify-between items-center border-b pb-3 mb-4">
+                     <h3 class="text-2xl leading-6 font-bold text-gray-900" id="student-modal-name"></h3>
+                     <button onclick="closeStudentProfileModal()" class="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm p-1.5 ml-auto inline-flex items-center">&times;</button>
+                </div>
+                <div class="flex flex-col md:flex-row gap-6 text-left">
+                    <div id="student-modal-info" class="w-full md:w-1/3 space-y-2 text-sm">
+                        <!-- Student details will be injected here -->
+                    </div>
+                    <div class="w-full md:w-2/3">
+                        <div id="student-calendar-container">
+                            <!-- Calendar will be injected here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Download Modal -->
+    <div id="download-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+        <div class="relative top-1/4 mx-auto p-5 border w-96 shadow-lg rounded-xl bg-white">
+            <div class="mt-3">
+                <h3 class="text-2xl leading-6 font-bold text-gray-900 mb-4">Download Attendance Report</h3>
+                <div class="mb-4">
+                    <label for="download-month" class="block text-gray-700 font-bold mb-2">Select Month:</label>
+                    <select id="download-month" class="w-full p-2 border rounded-lg">
+                        <option value="1">January</option>
+                        <option value="2">February</option>
+                        <option value="3">March</option>
+                        <option value="4">April</option>
+                        <option value="5">May</option>
+                        <option value="6">June</option>
+                        <option value="7">July</option>
+                        <option value="8">August</option>
+                        <option value="9">September</option>
+                        <option value="10">October</option>
+                        <option value="11">November</option>
+                        <option value="12">December</option>
+                    </select>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button onclick="downloadAttendanceReport()" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Download</button>
+                    <button onclick="closeDownloadModal()" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODIFIED: Wi-Fi 4-Corner Scanner Modal -->
+    <div id="wifi-scanner-modal" class="hidden fixed inset-0 bg-gray-800 bg-opacity-75 overflow-y-auto h-full w-full z-50">
+        <div class="relative top-10 mx-auto p-6 border w-full max-w-2xl shadow-lg rounded-xl bg-white">
+             <div class="flex justify-between items-center border-b pb-3 mb-4">
+                 <h3 class="text-2xl leading-6 font-bold text-gray-900">4-Corner Wi-Fi Scan</h3>
+                 <button onclick="closeWifiScannerModal()" class="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm p-1.5 ml-auto inline-flex items-center">&times;</button>
+            </div>
+
+            <div class="space-y-4">
+                 <input id="wifi-scan-label" type="text" placeholder="Classroom Label (e.g., Room 302)" class="w-full p-3 border rounded-lg">
+                
+                <p class="text-sm text-center bg-blue-100 p-3 rounded-lg text-blue-800">
+                    <strong>Instructions:</strong> Go to each corner of the classroom and click the 'Scan Corner' button. The system will scan for Wi-Fi networks using the server. Select the correct classroom network from the list that appears.
+                </p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Corner 1 -->
+                    <div id="corner-box-1" class="corner-box">
+                        <p class="mb-2">Corner 1</p>
+                        <button id="scan-btn-1" onclick="scanCorner(1)" class="scan-btn">Scan Corner</button>
+                        <div id="corner-data-1" class="hidden text-sm mt-2"></div>
+                    </div>
+                    <!-- Corner 2 -->
+                    <div id="corner-box-2" class="corner-box">
+                        <p class="mb-2">Corner 2</p>
+                        <button id="scan-btn-2" onclick="scanCorner(2)" class="scan-btn">Scan Corner</button>
+                        <div id="corner-data-2" class="hidden text-sm mt-2"></div>
+                    </div>
+                    <!-- Corner 3 -->
+                    <div id="corner-box-3" class="corner-box">
+                        <p class="mb-2">Corner 3</p>
+                        <button id="scan-btn-3" onclick="scanCorner(3)" class="scan-btn">Scan Corner</button>
+                        <div id="corner-data-3" class="hidden text-sm mt-2"></div>
+                    </div>
+                    <!-- Corner 4 -->
+                    <div id="corner-box-4" class="corner-box">
+                        <p class="mb-2">Corner 4</p>
+                        <button id="scan-btn-4" onclick="scanCorner(4)" class="scan-btn">Scan Corner</button>
+                        <div id="corner-data-4" class="hidden text-sm mt-2"></div>
+                    </div>
+                </div>
+
+                <div class="mt-6 text-center">
+                    <button id="save-wifi-fingerprint-btn" onclick="saveWifiFingerprint()" class="w-full bg-green-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300 disabled:bg-gray-400 disabled:cursor-not-allowed" disabled>
+                        Save Classroom Fingerprint
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- NEW: Wi-Fi Network Selection Modal -->
+    <div id="wifi-network-selection-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+      <div class="relative top-1/4 mx-auto p-5 border w-full max-w-lg shadow-lg rounded-xl bg-white">
+        <h3 class="text-xl font-bold mb-4">Select Classroom Wi-Fi</h3>
+        <div id="wifi-network-list" class="max-h-60 overflow-y-auto border rounded-lg">
+          <!-- Network list will be populated here -->
+        </div>
+        <div class="flex justify-end mt-4">
+          <button onclick="closeWifiSelectionModal()" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+
+    <script>
+    let currentView = 'auth-choice-view';
+    let webcamStream = null;
+    let enrollmentImages = { student: [], teacher: [] };
+    let verificationInterval = null;
+    let studentDataStore = {};
+    let currentOpenStudentId = null;
+    let currentOpenCalendarDate = null;
+    let currentHierarchy = {};
+    let currentDept, currentYear, currentSec;
+    let studentModalAttendanceRecords = [];
+    let studentModalHolidays = [];
+    let teacherModalAttendanceRecords = [];
+    let teacherModalHolidays = [];
+    let cornerScanData = {}; // NEW: To store data from the 4-corner scan
+    let selectedClassroomId = null; // NEW: To store student's classroom choice
+
+    // --- Core UI & Auth ---
+    function showView(viewId) {
+        document.getElementById(currentView).classList.add('hidden');
+        document.getElementById(viewId).classList.remove('hidden');
+        currentView = viewId;
+        
+        // Start webcams if needed for the new view
+        if (['student-register-view', 'teacher-register-view', 'teacher-login-view'].includes(viewId)) {
+            const videoId = viewId.replace('-view', '-video');
+            startWebcam(document.getElementById(videoId));
+        } else {
+            stopWebcam();
+        }
+    }
+
+    function showMessage(text, isError = true) {
+        const popup = document.getElementById('message-popup');
+        const msgText = document.getElementById('message-text');
+        msgText.textContent = text;
+        popup.className = `fixed bottom-5 right-5 text-white py-3 px-5 rounded-lg shadow-xl animate-pulse ${isError ? 'bg-red-500' : 'bg-green-500'}`;
+        popup.classList.remove('hidden');
+        setTimeout(() => popup.classList.add('hidden'), 5000);
+    }
+    
+    async function checkCurrentUser() {
+        const res = await fetch('current_user');
+        const data = await res.json();
+        if (data.logged_in) {
+            document.getElementById('user-info').classList.remove('hidden');
+            document.getElementById('user-role').textContent = data.role;
+            if (data.role === 'student') {
+                showView('student-dashboard-view');
+                loadStudentDashboard();
+            } else if (data.role === 'teacher') {
+                showView('teacher-dashboard-view');
+                loadTeacherDashboard();
+            } else if (data.role === 'admin') {
+                showView('admin-dashboard-view');
+                loadAdminDashboard();
+            }
+        } else {
+            showView('auth-choice-view');
+        }
+    }
+    
+    async function logout() {
+        await fetch('logout');
+        sessionStorage.clear();
+        window.location.reload();
+    }
+    
+    // --- Webcam ---
+    async function startWebcam(videoElement) {
+        if (webcamStream) {
+            stopWebcam();
+        }
+        try {
+            if (!videoElement) {
+                 console.error("Video element not found for webcam");
+                 return;
+            }
+            webcamStream = await navigator.mediaDevices.getUserMedia({ video: true });
+            videoElement.srcObject = webcamStream;
+        } catch (err) {
+            showMessage("Could not access webcam. Please grant permission.");
+            console.error("Webcam error:", err);
+        }
+    }
+    
+    function stopWebcam() {
+        if (webcamStream) {
+            webcamStream.getTracks().forEach(track => track.stop());
+            webcamStream = null;
+        }
+        if (verificationInterval) {
+            clearInterval(verificationInterval);
+            verificationInterval = null;
+        }
+    }
+
+    function captureFrame(videoElement) {
+        const canvas = document.createElement('canvas');
+        canvas.width = videoElement.videoWidth;
+        canvas.height = videoElement.videoHeight;
+        canvas.getContext('2d').drawImage(videoElement, 0, 0);
+        return canvas.toDataURL('image/jpeg');
+    }
+
+    // --- Registration ---
+    function previewProfilePic() {
+        const fileInput = document.getElementById('student-reg-profile-pic');
+        const previewImage = document.getElementById('profile-pic-preview');
+        const placeholder = document.getElementById('profile-pic-placeholder');
+
+        if (fileInput.files && fileInput.files[0]) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewImage.src = e.target.result;
+                previewImage.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+            };
+            reader.readAsDataURL(fileInput.files[0]);
+        } else {
+            previewImage.classList.add('hidden');
+            placeholder.classList.remove('hidden');
+        }
+    }
+
+    function captureEnrollmentImage(role) {
+        if (enrollmentImages[role].length >= 5) {
+            showMessage("You have already captured 5 images.");
+            return;
+        }
+        const video = document.getElementById(`${role}-register-video`);
+        const dataUrl = captureFrame(video);
+        enrollmentImages[role].push(dataUrl);
+
+        // Update gallery
+        const gallery = document.getElementById(`${role}-reg-gallery`);
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        img.className = 'w-16 h-16 object-cover rounded-md border-2 border-blue-400';
+        gallery.appendChild(img);
+        
+        // Update count
+        const countSpan = document.getElementById(`${role}-capture-count`);
+        countSpan.textContent = enrollmentImages[role].length;
+        
+        if (enrollmentImages[role].length === 5) {
+            document.getElementById(`${role}-register-btn`).disabled = false;
+        }
+    }
+    
+    async function studentRegister() {
+        const profilePicInput = document.getElementById('student-reg-profile-pic');
+        let profilePicDataUrl = null;
+        if (profilePicInput.files && profilePicInput.files[0]) {
+            profilePicDataUrl = await new Promise(resolve => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.readAsDataURL(profilePicInput.files[0]);
+            });
+        }
+
+        const payload = {
+            username: document.getElementById('student-reg-username').value,
+            password: document.getElementById('student-reg-password').value,
+            full_name: document.getElementById('student-reg-fullname').value,
+            section: document.getElementById('student-reg-section').value,
+            roll: document.getElementById('student-reg-roll').value,
+            enrollment_no: document.getElementById('student-reg-enrollment').value,
+            registration_no: document.getElementById('student-reg-registration').value,
+            department: document.getElementById('student-reg-department').value,
+            year: document.getElementById('student-reg-year').value,
+            images: enrollmentImages.student,
+            profile_pic: profilePicDataUrl
+        };
+
+        if (Object.values(payload).some(v => !v || (Array.isArray(v) && v.length < 5))) {
+            return showMessage("Please fill all fields and capture 5 images.");
+        }
+
+        const res = await fetch('student_register', {
+            method: 'POST', body: JSON.stringify(payload), headers: {'Content-Type': 'application/json'}
+        });
+        const data = await res.json();
+        if (res.ok) {
+            showMessage("Registration successful! You are now logged in.", false);
+            checkCurrentUser();
+        } else {
+            showMessage(data.error || "Registration failed.");
+        }
+    }
+
+    async function teacherRegister() {
+        const payload = {
+            username: document.getElementById('teacher-reg-username').value,
+            password: document.getElementById('teacher-reg-password').value,
+            full_name: document.getElementById('teacher-reg-fullname').value,
+            deptname: document.getElementById('teacher-reg-dept').value,
+            designation: document.getElementById('teacher-reg-designation').value,
+            images: enrollmentImages.teacher
+        };
+        
+        if (Object.values(payload).some(v => !v || (Array.isArray(v) && v.length < 5))) {
+            return showMessage("Please fill all fields and capture 5 images.");
+        }
+
+        const res = await fetch('teacher_register', {
+            method: 'POST', body: JSON.stringify(payload), headers: {'Content-Type': 'application/json'}
+        });
+        const data = await res.json();
+        if (res.ok) {
+            showMessage("Registration successful! You are now logged in.", false);
+            checkCurrentUser();
+        } else {
+            showMessage(data.error || "Registration failed.");
+        }
+    }
+    
+    // --- Login ---
+    async function studentLogin() {
+        const payload = {
+            username: document.getElementById('student-login-username').value,
+            password: document.getElementById('student-login-password').value
+        };
+        const res = await fetch('student_login', {
+            method: 'POST', body: JSON.stringify(payload), headers: {'Content-Type': 'application/json'}
+        });
+        const data = await res.json();
+        if (res.ok) {
+            showMessage("Login successful!", false);
+            checkCurrentUser();
+        } else {
+            showMessage(data.error || "Login failed.");
+        }
+    }
+
+    async function teacherLogin() {
+        const video = document.getElementById('teacher-login-video');
+        const payload = {
+            username: document.getElementById('teacher-login-username').value,
+            password: document.getElementById('teacher-login-password').value,
+            image: captureFrame(video)
+        };
+        const res = await fetch('teacher_login', {
+            method: 'POST', body: JSON.stringify(payload), headers: {'Content-Type': 'application/json'}
+        });
+        const data = await res.json();
+        if (res.ok) {
+            showMessage("Login successful!", false);
+            checkCurrentUser();
+        } else {
+            showMessage(data.error || "Login failed.");
+        }
+    }
+    
+    // --- Student Dashboard ---
+    async function loadStudentDashboard() {
+        const res = await fetch('current_user_details');
+        const studentData = await res.json();
+        if (studentData.error) {
+            showMessage(studentData.error);
+            return;
+        }
+
+        // Get the profile icon container
+        const profileIconContainer = document.getElementById('student-profile-icon');
+        // Clear any existing content
+        profileIconContainer.innerHTML = '';
+        
+        // Dynamically create and inject the image or placeholder
+        if (studentData.profile_pic && studentData.profile_pic !== '/static/default.jpg') {
+             profileIconContainer.innerHTML = `<img id="student-profile-pic" src="${studentData.profile_pic}" onerror="this.onerror=null;this.src='/static/default.jpg';" alt="Profile Picture" class="w-full h-full object-cover">`;
+        } else {
+             profileIconContainer.innerHTML = `<span id="student-profile-placeholder" class="text-gray-500 text-center text-sm">No Photo</span>`;
+        }
+    }
+
+    async function showStudentProfileModal() {
+         const res = await fetch('current_user');
+         const currentUser = await res.json();
+
+         if (!currentUser.logged_in || currentUser.role !== 'student') {
+             showMessage("Unauthorized");
+             return;
+         }
+
+         const attendanceRes = await fetch(`/api/student_attendance/${currentUser.user_id}`);
+         const fullStudentData = await attendanceRes.json();
+
+         if (fullStudentData.error) {
+             showMessage(fullStudentData.error);
+             return;
+         }
+         
+         studentModalAttendanceRecords = fullStudentData.attendance;
+         studentModalHolidays = fullStudentData.holidays;
+         const student = fullStudentData.details;
+
+         document.getElementById('student-modal-name').textContent = student.full_name;
+
+         const infoContainer = document.getElementById('student-modal-info');
+         infoContainer.innerHTML = `
+             <img src="${student.profile_pic}" onerror="this.onerror=null;this.src='/static/default.jpg';" alt="Profile Picture" class="w-24 h-24 rounded-full mx-auto mb-4 border-4 border-gray-200">
+             <p><strong>Username:</strong> ${student.username}</p>
+             <p><strong>Full Name:</strong> ${student.full_name}</p>
+             <p><strong>Roll No:</strong> ${student.roll}</p>
+             <p><strong>Section:</strong> ${student.section}</p>
+             <p><strong>Department:</strong> ${student.department}</p>
+             <p><strong>Year:</strong> ${student.year}</p>
+             <p><strong>Enrollment No:</strong> ${student.enrollment_no}</p>
+             <p><strong>Registration No:</strong> ${student.registration_no}</p>
+             <hr class="my-4">
+
+            <div id="student-count-summary"></div>
+         `;
+
+         renderCalendar(new Date(), fullStudentData.attendance, fullStudentData.holidays, 'student-calendar-container');
+         document.getElementById('student-profile-modal').classList.remove('hidden');
+    }
+
+    function closeStudentProfileModal() {
+        document.getElementById('student-profile-modal').classList.add('hidden');
+    }
+
+    // --- NEW STUDENT WORKFLOW ---
+
+    async function showClassroomSelection() {
+        const res = await fetch('/api/classrooms');
+        const classrooms = await res.json();
+        
+        const selectEl = document.getElementById('classroom-select');
+        selectEl.innerHTML = '<option value="">-- Select a Classroom --</option>'; // Reset
+        if (classrooms.length > 0) {
+            classrooms.forEach(c => {
+                selectEl.innerHTML += `<option value="${c.id}">${c.label}</option>`;
+            });
+        } else {
+            selectEl.innerHTML = '<option value="">No classrooms configured</option>';
+        }
+        
+        document.getElementById('classroom-selection-view').classList.remove('hidden');
+    }
+
+    async function checkStudentWifiStrength() {
+        const classroomId = document.getElementById('classroom-select').value;
+        if (!classroomId) {
+            return showMessage("Please select a classroom first.");
+        }
+
+        const resultEl = document.getElementById('wifi-check-result');
+        const startBtn = document.getElementById('start-attendance-btn');
+        resultEl.textContent = 'Checking...';
+        startBtn.disabled = true;
+
+        const res = await fetch('/api/check_wifi_strength', {
+            method: 'POST',
+            body: JSON.stringify({ classroom_id: classroomId }),
+            headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await res.json();
+
+        if (data.success) {
+            resultEl.textContent = data.message;
+            resultEl.className = 'mt-4 font-semibold h-6 text-green-600';
+            startBtn.disabled = false;
+            selectedClassroomId = classroomId; // Store the validated classroom
+        } else {
+            resultEl.textContent = data.message || "Wi-Fi check failed.";
+            resultEl.className = 'mt-4 font-semibold h-6 text-red-500';
+            startBtn.disabled = true;
+            selectedClassroomId = null;
+        }
+    }
+
+
+    function startAttendanceProcess() {
+        if (!selectedClassroomId) {
+            return showMessage("Please validate your classroom Wi-Fi first.");
+        }
+        document.getElementById('student-main-dash').classList.add('hidden');
+        document.getElementById('student-verification-dash').classList.remove('hidden');
+        startWebcam(document.getElementById('student-verify-video'));
+        
+        showMessage("Please look directly at the camera for identity verification.", false);
+        setTimeout(verifyIdentity, 2000); 
+    }
+
+    async function verifyIdentity() {
+        if (!webcamStream) return;
+        const video = document.getElementById('student-verify-video');
+        const image = captureFrame(video);
+        
+        const res = await fetch('verify_identity', {
+            method: 'POST', body: JSON.stringify({image}), headers: {'Content-Type': 'application/json'}
+        });
+        const data = await res.json();
+        if (res.ok) {
+            showMessage("Identity confirmed! Starting liveness check.", false);
+            startLivenessChallenge(data.challenge);
+        } else {
+            showMessage(data.error || "Identity verification failed.");
+            resetStudentDashboard();
+        }
+    }
+
+    function startLivenessChallenge(challenge) {
+        document.getElementById('verification-step-title').textContent = "Step 2: Liveness Challenge";
+        document.getElementById('liveness-challenge').classList.remove('hidden');
+        let currentStep = 0;
+        
+        const instructionEl = document.getElementById('challenge-instruction');
+        const arrows = document.getElementById('challenge-arrows').children;
+
+        const updateUIForStep = () => {
+            for(let arrow of arrows) {
+                 arrow.classList.remove('challenge-success', 'blinking');
+                 arrow.classList.add('challenge-pending');
+            }
+            for(let i=0; i < currentStep; i++) {
+                document.getElementById(`arrow-${challenge[i]}`).classList.replace('challenge-pending', 'challenge-success');
+            }
+
+            if (currentStep >= challenge.length) {
+                instructionEl.textContent = "Challenge complete!";
+                finalizeAttendance();
+                return;
+            }
+            const currentArrow = document.getElementById(`arrow-${challenge[currentStep]}`);
+            currentArrow.classList.add('blinking');
+            instructionEl.textContent = `Please turn your head to the ${challenge[currentStep]}.`;
+        };
+
+        updateUIForStep();
+
+        verificationInterval = setInterval(async () => {
+            if (!webcamStream) return;
+            const video = document.getElementById('student-verify-video');
+            const image = captureFrame(video);
+            
+            const res = await fetch('verify_step', {
+                method: 'POST', body: JSON.stringify({image}), headers: {'Content-Type': 'application/json'}
+            });
+            const data = await res.json();
+            if (res.ok && data.confirmed) {
+                 currentStep++;
+                 updateUIForStep();
+            } else if (!res.ok) {
+                showMessage(data.error || "Liveness check failed.");
+                resetStudentDashboard();
+            }
+        }, 500);
+    }
+
+async function finalizeAttendance() {
+    stopWebcam();
+    document.getElementById('challenge-instruction').textContent = "Finalizing...";
+
+    const payload = {
+        classroom_id: selectedClassroomId
+    };
+
+    const res = await fetch('finalize_attendance', {
+        method: 'POST', 
+        body: JSON.stringify(payload), 
+        headers: {'Content-Type': 'application/json'}
+    });
+    const data = await res.json();
+
+    if (res.ok) {
+        showMessage("Attendance marked successfully at " + new Date(data.timestamp).toLocaleTimeString(), false);
+        studentModalAttendanceRecords = data.attendance;
+        studentModalHolidays = data.holidays;
+        renderCalendar(new Date(), studentModalAttendanceRecords, studentModalHolidays, 'student-calendar-container');
+        loadTeacherDashboard();
+    } else {
+        showMessage(data.error || "Failed to finalize attendance.");
+    }
+
+    setTimeout(resetStudentDashboard, 3000);
+}
+    function resetStudentDashboard() {
+        stopWebcam();
+        document.getElementById('student-verification-dash').classList.add('hidden');
+        document.getElementById('student-main-dash').classList.remove('hidden');
+        document.getElementById('classroom-selection-view').classList.add('hidden'); // Hide classroom view
+        document.getElementById('verification-step-title').textContent = "Step 1: Identity Verification";
+        document.getElementById('liveness-challenge').classList.add('hidden');
+        selectedClassroomId = null; // Reset selection
+    }
+
+    // --- Teacher Dashboard ---
+    async function loadTeacherDashboard() {
+        window.currentOpenCalendarDate = new Date(); 
+        loadTeacherIPs();
+        loadTeacherWifis();
+        loadAttendanceRecords();
+    }
+    
+    async function loadTeacherIPs() {
+        const res = await fetch('teacher/allowed_ips');
+        const ips = await res.json();
+        const list = document.getElementById('teacher-ip-list');
+        list.innerHTML = ips.map(ip => `<div class="flex justify-between items-center p-2 bg-gray-100 rounded"><span><strong>${ip.label}:</strong> ${ip.cidr}</span><button onclick="deleteTeacherIp(${ip.id})" class="text-red-500 font-bold">X</button></div>`).join('');
+    }
+
+    async function addTeacherIp() {
+        const label = document.getElementById('teacher-ip-label').value;
+        const cidr = document.getElementById('teacher-ip-cidr').value;
+        await fetch('teacher/allowed_ips', {
+            method: 'POST', body: JSON.stringify({label, cidr}), headers: {'Content-Type': 'application/json'}
+        });
+        loadTeacherIPs();
+    }
+    async function deleteTeacherIp(id) {
+        await fetch('teacher/allowed_ips', {
+            method: 'DELETE', body: JSON.stringify({id}), headers: {'Content-Type': 'application/json'}
+        });
+        loadTeacherIPs();
+    }
+
+    async function loadTeacherWifis() {
+        const res = await fetch('teacher/wifi_fingerprints');
+        const wifis = await res.json();
+        const list = document.getElementById('teacher-wifi-list');
+        list.innerHTML = wifis.map(wifi => {
+            let strength_text = '';
+            if (wifi.max_rssi !== null && wifi.max_rssi !== undefined) {
+                strength_text = `@ range ${wifi.min_rssi} to ${wifi.max_rssi}dBm`;
+            } else {
+                strength_text = `@ min ${wifi.min_rssi}dBm`;
+            }
+            return `<div class="p-2 bg-gray-100 rounded">
+                <div class="flex justify-between items-center">
+                  <span class="font-bold">${wifi.label}</span>
+                  <button onclick="deleteTeacherWifi(${wifi.id})" class="text-red-500 font-bold">X</button>
+                </div>
+                <p class="text-sm text-gray-600">${wifi.ssid} (${wifi.bssid}) ${strength_text}</p>
+            </div>`
+        }).join('');
+    }
+    
+     async function deleteTeacherWifi(id) {
+        await fetch('teacher/wifi_fingerprints', {
+            method: 'DELETE', body: JSON.stringify({id}), headers: {'Content-Type': 'application/json'}
+        });
+        loadTeacherWifis();
+    }
+    
+    // --- MODIFIED: Wi-Fi 4-Corner Scanner Functions ---
+    function showWifiScannerModal() {
+        cornerScanData = {}; // Reset previous data
+        for (let i = 1; i <= 4; i++) {
+            document.getElementById(`corner-box-${i}`).classList.remove('recorded');
+            const scanBtn = document.getElementById(`scan-btn-${i}`);
+            scanBtn.classList.remove('hidden');
+            scanBtn.textContent = 'Scan Corner';
+            scanBtn.disabled = false;
+            document.getElementById(`corner-data-${i}`).classList.add('hidden');
+        }
+        document.getElementById('save-wifi-fingerprint-btn').disabled = true;
+        document.getElementById('wifi-scanner-modal').classList.remove('hidden');
+    }
+
+    function closeWifiScannerModal() {
+        document.getElementById('wifi-scanner-modal').classList.add('hidden');
+    }
+    
+    function closeWifiSelectionModal() {
+        document.getElementById('wifi-network-selection-modal').classList.add('hidden');
+    }
+
+    async function scanCorner(cornerNum) {
+        const scanBtn = document.getElementById(`scan-btn-${cornerNum}`);
+        scanBtn.textContent = 'Scanning...';
+        scanBtn.disabled = true;
+
+        const res = await fetch('/api/server_wifi_scan');
+        const data = await res.json();
+
+        scanBtn.textContent = 'Scan Corner';
+        scanBtn.disabled = false;
+
+        if (!data.success) {
+            return showMessage(data.message || 'Server-side scan failed.', true);
+        }
+
+        const networkList = document.getElementById('wifi-network-list');
+        networkList.innerHTML = ''; // Clear previous results
+
+        if (data.networks.length === 0) {
+            networkList.innerHTML = '<div class="p-4 text-center text-gray-500">No Wi-Fi networks found by the server.</div>';
+        } else {
+            data.networks.forEach(net => {
+                const networkDiv = document.createElement('div');
+                networkDiv.className = 'network-item';
+                networkDiv.onclick = () => selectNetworkForCorner(cornerNum, net.bssid, net.signal, net.ssid);
+                networkDiv.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="font-semibold">${net.ssid || '(No Name)'}</span>
+                        <span class="text-sm font-medium">${net.signal} dBm</span>
+                    </div>
+                    <div class="text-xs text-gray-600">${net.bssid}</div>
+                `;
+                networkList.appendChild(networkDiv);
+            });
+        }
+        document.getElementById('wifi-network-selection-modal').classList.remove('hidden');
+    }
+
+    function selectNetworkForCorner(cornerNum, bssid, rssi, ssid) {
+        cornerScanData[cornerNum] = { bssid: bssid.toLowerCase(), rssi: rssi, ssid: ssid };
+
+        document.getElementById(`corner-box-${cornerNum}`).classList.add('recorded');
+        document.getElementById(`scan-btn-${cornerNum}`).classList.add('hidden');
+        const dataDiv = document.getElementById(`corner-data-${cornerNum}`);
+        dataDiv.innerHTML = `<strong>${ssid}</strong><br>BSSID: ${bssid}<br>RSSI: ${rssi} dBm`;
+        dataDiv.classList.remove('hidden');
+        
+        closeWifiSelectionModal();
+
+        if (Object.keys(cornerScanData).length === 4) {
+            document.getElementById('save-wifi-fingerprint-btn').disabled = false;
+        }
+    }
+
+
+    async function saveWifiFingerprint() {
+        const label = document.getElementById('wifi-scan-label').value;
+        if (!label) {
+            return showMessage("Please enter a label for the classroom.", true);
+        }
+
+        const bssids = Object.values(cornerScanData).map(d => d.bssid);
+        const uniqueBssids = [...new Set(bssids)];
+
+        if (uniqueBssids.length > 1) {
+            return showMessage("BSSIDs from all 4 corners do not match. Please ensure you selected the same Wi-Fi network for each scan.", true);
+        }
+        
+        const ssids = Object.values(cornerScanData).map(d => d.ssid);
+        const rssiValues = Object.values(cornerScanData).map(d => d.rssi);
+        const min_rssi = Math.min(...rssiValues);
+        const max_rssi = Math.max(...rssiValues);
+
+        const payload = {
+            label: label,
+            ssid: ssids[0], // All SSIDs should be the same
+            bssid: uniqueBssids[0],
+            min_rssi: min_rssi,
+            max_rssi: max_rssi
+        };
+
+        await fetch('teacher/wifi_fingerprints', {
+            method: 'POST', body: JSON.stringify(payload), headers: {'Content-Type': 'application/json'}
+        });
+        
+        loadTeacherWifis();
+        closeWifiScannerModal();
+        showMessage("Wi-Fi fingerprint saved successfully!", false);
+    }
+
+
+    // --- Hierarchical Attendance View ---
+    
+    function toggleContent(elementId) {
+        const content = document.getElementById(elementId);
+        content.classList.toggle('hidden');
+    }
+
+    async function loadAttendanceRecords() {
+        const container = document.getElementById('teacher-attendance-records');
+        container.innerHTML = 'Loading student list...';
+        
+        const res = await fetch('get_students');
+        const data = await res.json();
+        
+        if (Object.keys(data).length > 0) {
+            renderHierarchy(data, 'teacher-attendance-records');
+        } else {
+            container.innerHTML = '<p>No student records found.</p>';
+        }
+    }
+
+    async function showStudentDetails(studentId) {
+        const res = await fetch(`/api/student_attendance/${studentId}`);
+        const studentData = await res.json();
+        
+        if (studentData.error) {
+            showMessage(studentData.error);
+            return;
+        }
+        teacherModalAttendanceRecords = studentData.attendance;
+        teacherModalHolidays = studentData.holidays;
+        const student = studentData.details;
+
+        currentOpenStudentId = student.id;
+        
+        document.getElementById('modal-student-name').textContent = student.full_name;
+        
+        const infoContainer = document.getElementById('modal-student-info');
+        infoContainer.innerHTML = `
+            <img src="${student.profile_pic}" onerror="this.onerror=null;this.src='/static/default.jpg';" alt="Profile Picture" class="w-24 h-24 rounded-full mx-auto mb-4 border-4 border-gray-200">
+            <p><strong>Username:</strong> ${student.username}</p>
+            <p><strong>Full Name:</strong> ${student.full_name}</p>
+            <p><strong>Roll No:</strong> ${student.roll}</p>
+            <p><strong>Section:</strong> ${student.section}</p>
+            <p><strong>Department:</strong> ${student.department}</p>
+            <p><strong>Year:</strong> ${student.year}</p>
+            <p><strong>Enrollment No:</strong> ${student.enrollment_no}</p>
+            <p><strong>Registration No:</strong> ${student.registration_no}</p>
+            <hr class="my-4">
+            <div id="teacher-count-summary"></div>
+        `;
+        
+        renderCalendar(new Date(), teacherModalAttendanceRecords, teacherModalHolidays);
+        document.getElementById('student-details-modal').classList.remove('hidden');
+    }
+
+    function closeStudentDetails() {
+        document.getElementById('student-details-modal').classList.add('hidden');
+    }
+    
+function renderCalendar(date, studentRecords, holidays, containerId = 'calendar-container', isNavigating = false) {
+    const container = document.getElementById(containerId);
+    const month = date.getMonth();
+    const year = date.getFullYear();
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const today_date_str = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const monthName = date.toLocaleString('default', { month: 'long' });
+    const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    let finalStudentRecords = isNavigating ? (containerId === 'student-calendar-container' ? studentModalAttendanceRecords : teacherModalAttendanceRecords) : studentRecords;
+    let finalHolidays = isNavigating ? (containerId === 'student-calendar-container' ? studentModalHolidays : teacherModalHolidays) : holidays;
+
+    if (!finalStudentRecords || !Array.isArray(finalStudentRecords)) finalStudentRecords = [];
+    if (!finalHolidays || !Array.isArray(finalHolidays)) finalHolidays = [];
+
+    const presentDates = new Set(finalStudentRecords.filter(r => r.status === 'Present').map(r => r.timestamp.slice(0, 10)));
+    const absentDates = new Set(finalStudentRecords.filter(r => r.status === 'Absent').map(r => r.timestamp.slice(0, 10)));
+    const holidayDates = new Set(finalHolidays);
+
+    let html = `<div class="flex justify-between items-center mb-4">
+        <button onclick="renderCalendar(new Date(${year}, ${month - 1}), null, null, '${containerId}', true)" class="p-2 rounded-full hover:bg-gray-200">&lt;</button>
+        <h4 class="text-lg font-semibold">${monthName} ${year}</h4>
+        <button onclick="renderCalendar(new Date(${year}, ${month + 1}), null, null, '${containerId}', true)" class="p-2 rounded-full hover:bg-gray-200">&gt;</button>
+    </div>
+    <div class="calendar">`;
+
+    weekDays.forEach(day => html += `<div class="calendar-header">${day}</div>`);
+    for (let i = 0; i < firstDay; i++) html += `<div class="calendar-day day-empty"></div>`;
+
+    for (let day = 1; day <= daysInMonth; day++) {
+        const currentDate = new Date(year, month, day);
+        const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
+
+        let classes = ['calendar-day', 'date-box'];
+        let canClick = false;
+
+        if (currentDate > today) {
+            classes.push('day-future');
+        } else if (holidayDates.has(dateStr)) {
+            classes.push('day-holiday');
+            canClick = true;
+        } else if (presentDates.has(dateStr)) {
+            classes.push('day-present');
+            canClick = true;
+        } else if (absentDates.has(dateStr)) {
+            classes.push('day-absent');
+            canClick = true;
+        } else {
+            classes.push('day-empty');
+            canClick = true;
+        }
+        if (dateStr === today_date_str) {
+            classes.push('day-today');
+        }
+
+        const clickHandler = (containerId === 'calendar-container' && canClick) ? `onclick="showDayActions(event, '${dateStr}')"` : '';
+        html += `<div class="${classes.join(' ')}" ${clickHandler}>${day}</div>`;
+    }
+
+    html += `</div>`;
+    container.innerHTML = html;
+
+    const isCurrentMonth = r => new Date(r.timestamp).getFullYear() === year && new Date(r.timestamp).getMonth() === month;
+    const monthlyPresent = finalStudentRecords.filter(r => r.status === 'Present' && isCurrentMonth(r)).length;
+    const monthlyAbsent = finalStudentRecords.filter(r => r.status === 'Absent' && isCurrentMonth(r)).length;
+
+    const summaryId = (containerId === 'student-calendar-container') ? 'student-count-summary' : 'teacher-count-summary';
+    const summaryEl = document.getElementById(summaryId);
+    if (summaryEl) {
+        summaryEl.innerHTML = `
+            <p><strong>Total Days Present in ${monthName}:</strong> ${monthlyPresent}</p>
+            <p><strong>Total Days Absent in ${monthName}:</strong> ${monthlyAbsent}</p>
+        `;
+    }
+    window.currentOpenCalendarDate = new Date(year, month);
+}
+    function showDayActions(event, date) {
+        event.stopPropagation();
+        const existingDropdown = document.querySelector('.date-dropdown');
+        if (existingDropdown) existingDropdown.remove();
+
+        const dropdown = document.createElement('div');
+        dropdown.className = 'date-dropdown';
+        
+        dropdown.innerHTML = `
+            <button onclick="updateAttendanceStatus('${date}', 'Present')">Mark Present</button>
+            <button onclick="updateAttendanceStatus('${date}', 'Absent')">Mark Absent</button>
+            <button onclick="updateAttendanceStatus('${date}', 'Holiday')">Mark Holiday</button>
+        `;
+        event.target.appendChild(dropdown);
+        document.addEventListener('click', () => dropdown.remove(), { once: true });
+    }
+    
+async function updateAttendanceStatus(date, status) {
+    const payload = {
+        student_id: currentOpenStudentId,
+        date: date,
+        status: status
+    };
+    const res = await fetch('/api/update_day_status', {
+        method: 'POST', body: JSON.stringify(payload), headers: {'Content-Type': 'application/json'}
+    });
+    const data = await res.json();
+    if (res.ok) {
+        const clickedDate = new Date(date);
+        clickedDate.setUTCDate(clickedDate.getUTCDate() + 1); 
+        const compensatedDate = clickedDate.toISOString().slice(0, 10);
+        showMessage(`Status for ${compensatedDate} updated to ${status}.`, false);
+        showStudentDetails(currentOpenStudentId); 
+    } else {
+        showMessage(data.error || "Failed to update status.");
+    }
+}
+
+    // 5. Main function to render the entire hierarchy
+    function renderHierarchy(hierarchy, containerId) {
+        const container = document.getElementById(containerId);
+        let html = '';
+        studentDataStore = {};
+
+        Object.keys(hierarchy).sort().forEach((stream, i) => {
+            const streamId = `stream-${i}`;
+            html += `<div class="bg-white rounded-lg p-2 shadow-sm">
+                <div class="hierarchy-item" onclick="toggleContent('${streamId}')">Stream: ${stream}</div>
+                <div id="${streamId}" class="hierarchy-content hidden mt-2 space-y-2">`;
+
+            Object.keys(hierarchy[stream]).sort().forEach((year, j) => {
+                const yearId = `${streamId}-year-${j}`;
+                html += `<div>
+                    <div class="hierarchy-item" onclick="toggleContent('${yearId}')">Year: ${year}</div>
+                    <div id="${yearId}" class="hierarchy-content hidden mt-2 space-y-2">`;
+                
+                Object.keys(hierarchy[stream][year]).sort().forEach((section, k) => {
+                    const sectionId = `${yearId}-section-${k}`;
+                    html += `
+                        <div class="hierarchy-item flex justify-between items-center" onclick="toggleContent('${sectionId}')">
+                            <span>Section: ${section}</span>
+                            <button onclick="openDownloadModal(event, '${stream}', '${year}', '${section}')" class="download-btn">Download Attendance</button>
+                        </div>
+                        <div id="${sectionId}" class="hierarchy-content hidden mt-2 space-y-1">`;
+
+                    hierarchy[stream][year][section].forEach(student => {
+                        studentDataStore[student.id] = student;
+                        html += `<div onclick="showStudentDetails('${student.id}')" class="p-2 hover:bg-blue-50 rounded-md cursor-pointer flex justify-between items-center">
+                            <img src="${student.profile}" onerror="this.onerror=null;this.src='/static/default.jpg';" class="w-8 h-8 rounded-full mr-2">
+                            <span>${student.name} (Roll: ${student.roll})</span>
+                            <span class="text-xs font-semibold">
+                                View Records
+                            </span>
+                        </div>`;
+                    });
+                    html += `</div></div>`;
+                });
+                html += `</div></div>`;
+            });
+            html += `</div></div>`;
+        });
+        container.innerHTML = html || '<p>No attendance records found.</p>';
+    }
+
+    function openDownloadModal(event, dept, year, sec) {
+        event.stopPropagation();
+        document.getElementById('download-modal').classList.remove('hidden');
+        currentDept = dept;
+        currentYear = year;
+        currentSec = sec;
+    }
+
+    function closeDownloadModal() {
+        document.getElementById('download-modal').classList.add('hidden');
+    }
+    
+    async function downloadAttendanceReport() {
+        const month = document.getElementById('download-month').value;
+        closeDownloadModal();
+        showMessage("Generating PDF...", false);
+        
+        const payload = {
+            dept: currentDept,
+            year: currentYear,
+            sec: currentSec,
+            month: parseInt(month),
+            calendar_year: window.currentOpenCalendarDate.getFullYear() 
+        };
+        
+        const res = await fetch('/api/generate_pdf', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+            headers: {'Content-Type': 'application/json'}
+        });
+        
+        const data = await res.json();
+        if (res.ok) {
+            showMessage("PDF generated successfully! Downloading...", false);
+            window.open(data.url, '_blank');
+        } else {
+            showMessage(data.error || "Failed to generate PDF.");
+        }
+    }
+
+
+    // --- Fallback for Admin View ---
+    async function loadFlatAttendanceForAdmin() {
+        const containerId = `admin-attendance-records`;
+        const res = await fetch('attendance_records');
+        const records = await res.json();
+        const container = document.getElementById(containerId);
+        if (records.error) {
+            container.innerHTML = `<p class="text-red-500">${records.error}</p>`;
+            return;
+        }
+        
+        let tableHTML = `<table class="w-full text-sm text-left">
+            <thead class="bg-gray-100"><tr>
+                <th class="p-2">Name</th><th class="p-2">Time</th><th class="p-2">Details</th>
+            </tr></thead><tbody>`;
+        
+        tableHTML += records.map(r => `
+            <tr class="border-b">
+                <td class="p-2 font-semibold">${r.name}<br><span class="font-normal text-gray-600">S:${r.section} R:${r.roll}</span></td>
+                <td class="p-2">${new Date(r.timestamp).toLocaleString()}</td>
+                <td class="p-2 text-xs">
+                  IP: ${r.ip} (${r.local_ip || 'N/A'})<br>
+                  WiFi: ${r.wifi_bssid || 'N/A'} @ ${r.wifi_rssi || 'N/A'}dBm<br>
+                  <span class="text-blue-600">${r.validation_notes}</span>
+                </td>
+            </tr>
+        `).join('');
+        
+        tableHTML += '</tbody></table>';
+        container.innerHTML = tableHTML;
+    }
+
+
+    // --- Initial Load ---
+    document.addEventListener('DOMContentLoaded', checkCurrentUser);
+
+    </script>
+</body>
+</html>
+
